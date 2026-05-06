@@ -8,10 +8,11 @@
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit",
     "typegen": "wrangler types",
-    "test": "npm run check"
+    "test": "vitest run"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
+    "vitest": "^4.1.5",
     "wrangler": "^4.88.0"
   }
 }
