@@ -21,6 +21,38 @@ C:\Users\101202108014\Downloads\cfst_windows_amd64
 
 IPv6 判断包含三层检查：本机全局 IPv6 地址、IPv6 默认路由、对 `2606:4700:4700::1111` 的 IPv6 ping。三者满足才会自动选择 IPv6。
 
+CFST 默认会带上这些优选参数：
+
+```powershell
+-n 100 -httping -tl 150
+```
+
+含义：
+
+- `-n 100`：延迟测速线程数限制为 100。
+- `-httping`：使用 HTTPing 模式测速。
+- `-tl 150`：只输出平均延迟低于 150 ms 的结果。
+
+## 查询 IP 分组 ID
+
+后台登录后，展开对应 IP 分组卡片，在订阅链接里可以看到分组 ID。订阅链接格式类似：
+
+```text
+https://ck-tools.03261129.xyz/sub/<groupId>/<subscriptionToken>?format=clash
+```
+
+其中 `/sub/` 后面的第一段就是 `groupId`。例如：
+
+```text
+https://ck-tools.03261129.xyz/sub/cf-preferred/abc123?format=clash
+```
+
+这里的分组 ID 就是：
+
+```text
+cf-preferred
+```
+
 ## 首次配置
 
 先配置三个用户级环境变量。`SUBTOOLS_API_TOKEN` 对应 Worker Secret 里的 `API_TOKEN`，不要提交到仓库。
@@ -58,6 +90,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\D
 - `-AddressFamily Auto|IPv4|IPv6`：自动判断或强制地址族。
 - `-Top 10`：上传前多少个结果。
 - `-Port 443`：CFST 测速端口。
+- `-ThreadCount 100`：CFST `-n` 延迟测速线程数。
+- `-LatencyLimit 150`：CFST `-tl` 平均延迟上限，单位 ms。
+- `-Tcping`：关闭默认 HTTPing，改用 CFST 默认 TCPing 模式。
 - `-SkipUpload`：只生成 TOP10，不调用项目 API。
 
 ## 创建每日定时任务

@@ -8,8 +8,11 @@ param(
   [string]$ApiToken = $env:SUBTOOLS_API_TOKEN,
   [int]$Top = 10,
   [int]$Port = 443,
+  [int]$ThreadCount = 100,
+  [int]$LatencyLimit = 150,
   [string]$ResultPath = "",
   [string]$TopOutputPath = "",
+  [switch]$Tcping,
   [switch]$SkipUpload
 )
 
@@ -66,6 +69,12 @@ function Get-CsvIpColumn($Rows) {
 if ($Top -lt 1) {
   throw "Top must be greater than 0."
 }
+if ($ThreadCount -lt 1 -or $ThreadCount -gt 1000) {
+  throw "ThreadCount must be between 1 and 1000."
+}
+if ($LatencyLimit -lt 1) {
+  throw "LatencyLimit must be greater than 0."
+}
 
 $resolvedCfstDir = (Resolve-Path -LiteralPath $CfstDir).Path
 if ([string]::IsNullOrWhiteSpace($CfstPath)) {
@@ -108,14 +117,22 @@ if (Test-Path -LiteralPath $ResultPath -PathType Leaf) {
 Write-Host "CFST directory: $resolvedCfstDir"
 Write-Host "IPv6 internet available: $($selectedFamily -eq 'IPv6')"
 Write-Host "Using $selectedFamily source file: $ipFilePath"
+Write-Host "CFST mode: $(if ($Tcping) { 'TCPing' } else { 'HTTPing' })"
+Write-Host "CFST thread count: $ThreadCount"
+Write-Host "CFST latency limit: $LatencyLimit ms"
 
 $arguments = @(
   "-f", $ipFilePath,
   "-o", $ResultPath,
   "-p", [string]$Top,
   "-dn", [string]$Top,
-  "-tp", [string]$Port
+  "-tp", [string]$Port,
+  "-n", [string]$ThreadCount,
+  "-tl", [string]$LatencyLimit
 )
+if (-not $Tcping) {
+  $arguments += "-httping"
+}
 
 & $CfstPath @arguments
 if ($LASTEXITCODE -ne 0) {

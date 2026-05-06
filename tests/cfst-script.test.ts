@@ -14,6 +14,7 @@ describeWindows("CFST Windows updater script", () => {
     const fakeCfst = join(tempDir, "fake-cfst.ps1");
     const resultPath = join(tempDir, "result.csv");
     const topOutputPath = join(tempDir, "top10.txt");
+    const argsPath = join(tempDir, "args.txt");
 
     writeFileSync(join(tempDir, "ip.txt"), "198.51.100.0/24\n", "utf8");
     writeFileSync(
@@ -22,6 +23,7 @@ describeWindows("CFST Windows updater script", () => {
         '$outputIndex = [Array]::IndexOf($args, "-o")',
         'if ($outputIndex -lt 0) { throw "missing -o" }',
         "$out = $args[$outputIndex + 1]",
+        `$args | Set-Content -Path "${argsPath.replace(/\\/g, "\\\\")}" -Encoding UTF8`,
         '$lines = @("IP 地址,已发送,已接收,丢包率,平均延迟,下载速度 (MB/s)")',
         '1..12 | ForEach-Object { $lines += "198.51.100.$_,4,4,0.00,10.$_,20.$_" }',
         "Set-Content -Path $out -Value $lines -Encoding UTF8",
@@ -70,6 +72,9 @@ describeWindows("CFST Windows updater script", () => {
         "198.51.100.9",
         "198.51.100.10"
       ]);
+      expect(readFileSync(argsPath, "utf8").trim().split(/\r?\n/)).toEqual(
+        expect.arrayContaining(["-n", "100", "-httping", "-tl", "150"])
+      );
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
