@@ -189,11 +189,83 @@ describeWindows("CFST Windows updater script", () => {
       expect(`${result.stdout}\n${result.stderr}`).toContain("Upload client: curl");
       expect(result.status).toBe(0);
       const curlArgs = readFileSync(curlArgsPath, "utf8").trim().split(/\r?\n/);
-      expect(curlArgs).toEqual(expect.arrayContaining(["-X", "PUT", "--data-binary"]));
+      expect(curlArgs).toEqual(
+        expect.arrayContaining([
+          "--ipv4",
+          "--connect-timeout",
+          "60",
+          "--retry",
+          "4",
+          "--retry-delay",
+          "5",
+          "-X",
+          "PUT",
+          "--data-binary"
+        ])
+      );
       expect(curlArgs).toContain("Authorization: Bearer token-1");
       expect(curlArgs).toContain("https://example.test/api/groups/group-1/ips");
       const bodyArgIndex = curlArgs.indexOf("--data-binary") + 1;
       expect(readFileSync(curlArgs[bodyArgIndex].replace(/^@/, ""), "utf8")).toContain("198.51.100.1");
+    } finally {
+      rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+
+  it("reports curl failures after collecting stderr and exit code", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "cfst-curl-fail-"));
+    const fakeCfst = join(tempDir, "fake-cfst.ps1");
+    const fakeCurl = join(tempDir, "fake-curl.ps1");
+    const resultPath = join(tempDir, "result.csv");
+    const topOutputPath = join(tempDir, "top10.txt");
+
+    writeFileSync(join(tempDir, "ip.txt"), "198.51.100.0/24\n", "utf8");
+    writeFakeCfst(fakeCfst, undefined);
+    writeFileSync(
+      fakeCurl,
+      [
+        '[Console]::Error.WriteLine("curl: (28) Connection timed out")',
+        "exit 28"
+      ].join("\n"),
+      "utf8"
+    );
+
+    try {
+      const result = spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          join(repoRoot, "scripts", "update-cfst-top10.ps1"),
+          "-CfstDir",
+          tempDir,
+          "-CfstPath",
+          fakeCfst,
+          "-AddressFamily",
+          "IPv4",
+          "-BaseUrl",
+          "https://example.test",
+          "-GroupId",
+          "group-1",
+          "-ApiToken",
+          "token-1",
+          "-UploadClient",
+          "Curl",
+          "-CurlPath",
+          fakeCurl,
+          "-ResultPath",
+          resultPath,
+          "-TopOutputPath",
+          topOutputPath
+        ],
+        { encoding: "utf8", timeout: 5000 }
+      );
+
+      expect(result.status).not.toBe(0);
+      expect(`${result.stdout}\n${result.stderr}`).toContain("curl upload failed with exit code 28");
+      expect(`${result.stdout}\n${result.stderr}`).toContain("Connection timed out");
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }

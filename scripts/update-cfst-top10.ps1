@@ -95,10 +95,12 @@ function Invoke-CurlUpload(
     "--show-error",
     "--fail-with-body",
     "--location",
-    "--retry", "2",
+    "--ipv4",
+    "--retry", "4",
     "--retry-all-errors",
-    "--connect-timeout", "20",
-    "--max-time", "90",
+    "--retry-delay", "5",
+    "--connect-timeout", "60",
+    "--max-time", "180",
     "-X", "PUT",
     "-H", "Authorization: Bearer $Token",
     "-H", "Content-Type: text/plain; charset=utf-8",
@@ -106,8 +108,15 @@ function Invoke-CurlUpload(
     $Url
   )
 
-  $output = & $CurlExecutable @curlArguments 2>&1
-  $exitCode = $LASTEXITCODE
+  $previousErrorActionPreference = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $output = & $CurlExecutable @curlArguments 2>&1
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+
   if ($exitCode -ne 0) {
     throw "curl upload failed with exit code $exitCode.`n$output"
   }
