@@ -1,0 +1,17 @@
+{
+  "name": "cloudflare-subtools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit",
+    "typegen": "wrangler types",
+    "test": "npm run check"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "wrangler": "^4.88.0"
+  }
+}
