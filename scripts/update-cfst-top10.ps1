@@ -134,9 +134,10 @@ if (-not $Tcping) {
   $arguments += "-httping"
 }
 
-& $CfstPath @arguments
-if ($LASTEXITCODE -ne 0) {
-  throw "CFST exited with code $LASTEXITCODE."
+[System.Environment]::NewLine | & $CfstPath @arguments
+$cfstExitCode = $LASTEXITCODE
+if ($cfstExitCode -ne 0) {
+  throw "CFST exited with code $cfstExitCode."
 }
 
 if (-not (Test-Path -LiteralPath $ResultPath -PathType Leaf)) {

@@ -19,6 +19,8 @@ C:\Users\101202108014\Downloads\cfst_windows_amd64
 5. 读取 CSV 前 10 行 IP，写入 `top10.txt`。
 6. 通过 `PUT /api/groups/:groupId/ips` 上传 TOP10 到项目。
 
+脚本会给 CFST 自动发送一次回车，避免 CFST 在 Windows 控制台里停在“按下 回车键 或 Ctrl+C 退出”。
+
 IPv6 判断包含三层检查：本机全局 IPv6 地址、IPv6 默认路由、对 `2606:4700:4700::1111` 的 IPv6 ping。三者满足才会自动选择 IPv6。
 
 CFST 默认会带上这些优选参数：
