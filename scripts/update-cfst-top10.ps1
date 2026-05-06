@@ -12,6 +12,9 @@ param(
   [int]$LatencyLimit = 150,
   [string]$ResultPath = "",
   [string]$TopOutputPath = "",
+  [ValidateSet("Auto", "Curl", "PowerShell")]
+  [string]$UploadClient = "Auto",
+  [string]$CurlPath = "",
   [switch]$Tcping,
   [switch]$SkipUpload
 )
@@ -64,6 +67,85 @@ function Get-CsvIpColumn($Rows) {
     return $matched[0]
   }
   return $columns[0]
+}
+
+function Resolve-CurlPath([string]$PreferredPath) {
+  if (-not [string]::IsNullOrWhiteSpace($PreferredPath)) {
+    if (-not (Test-Path -LiteralPath $PreferredPath -PathType Leaf)) {
+      throw "CurlPath not found: $PreferredPath"
+    }
+    return $PreferredPath
+  }
+
+  $curl = Get-Command "curl.exe" -ErrorAction SilentlyContinue
+  if ($curl) {
+    return $curl.Source
+  }
+  return ""
+}
+
+function Invoke-CurlUpload(
+  [string]$CurlExecutable,
+  [string]$Url,
+  [string]$Token,
+  [string]$BodyPath
+) {
+  $curlArguments = @(
+    "--silent",
+    "--show-error",
+    "--fail-with-body",
+    "--location",
+    "--retry", "2",
+    "--retry-all-errors",
+    "--connect-timeout", "20",
+    "--max-time", "90",
+    "-X", "PUT",
+    "-H", "Authorization: Bearer $Token",
+    "-H", "Content-Type: text/plain; charset=utf-8",
+    "--data-binary", "@$BodyPath",
+    $Url
+  )
+
+  $output = & $CurlExecutable @curlArguments 2>&1
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -ne 0) {
+    throw "curl upload failed with exit code $exitCode.`n$output"
+  }
+  return ($output -join "`n")
+}
+
+function Invoke-PowerShellUpload(
+  [string]$Url,
+  [string]$Token,
+  [string]$Body
+) {
+  [System.Net.ServicePointManager]::Expect100Continue = $false
+  [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+
+  try {
+    return Invoke-RestMethod `
+      -Method Put `
+      -Uri $Url `
+      -Headers @{ Authorization = "Bearer $Token" } `
+      -ContentType "text/plain; charset=utf-8" `
+      -Body $Body `
+      -TimeoutSec 90
+  } catch {
+    $details = @($_.Exception.Message)
+    if ($_.Exception.Response) {
+      $details += "HTTP status: $([int]$_.Exception.Response.StatusCode)"
+      try {
+        $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+        $details += "Response body: $($reader.ReadToEnd())"
+      } catch {
+        $details += "Response body could not be read."
+      }
+    }
+    if ($_.Exception.InnerException) {
+      $details += "Inner error: $($_.Exception.InnerException.GetType().FullName): $($_.Exception.InnerException.Message)"
+    }
+    throw "PowerShell upload failed.`n$($details -join "`n")"
+  }
 }
 
 if ($Top -lt 1) {
@@ -189,14 +271,23 @@ if ([string]::IsNullOrWhiteSpace($ApiToken)) {
 $uploadBody = $topIps -join "`n"
 $escapedGroupId = [System.Uri]::EscapeDataString($GroupId)
 $uploadUrl = "$($BaseUrl.TrimEnd('/'))/api/groups/$escapedGroupId/ips"
+$uploadBodyPath = Join-Path ([System.IO.Path]::GetDirectoryName($TopOutputPath)) "top10-upload.txt"
+Set-Content -LiteralPath $uploadBodyPath -Value $topIps -Encoding UTF8
 
 Write-Host "Uploading TOP$($topIps.Count) to $uploadUrl"
-$response = Invoke-RestMethod `
-  -Method Put `
-  -Uri $uploadUrl `
-  -Headers @{ Authorization = "Bearer $ApiToken" } `
-  -ContentType "text/plain; charset=utf-8" `
-  -Body $uploadBody
+$curlExecutable = Resolve-CurlPath $CurlPath
+
+if ($UploadClient -eq "Curl" -or ($UploadClient -eq "Auto" -and $curlExecutable)) {
+  Write-Host "Upload client: curl"
+  $response = Invoke-CurlUpload $curlExecutable $uploadUrl $ApiToken $uploadBodyPath
+} else {
+  Write-Host "Upload client: PowerShell"
+  $response = Invoke-PowerShellUpload $uploadUrl $ApiToken $uploadBody
+}
 
 Write-Host "Upload response:"
-$response | ConvertTo-Json -Depth 8
+if ($response -is [string]) {
+  Write-Host $response
+} else {
+  $response | ConvertTo-Json -Depth 8
+}

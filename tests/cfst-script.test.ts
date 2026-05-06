@@ -132,4 +132,70 @@ describeWindows("CFST Windows updater script", () => {
       rmSync(tempDir, { force: true, recursive: true });
     }
   });
+
+  it("can upload TOP10 with curl", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "cfst-curl-"));
+    const fakeCfst = join(tempDir, "fake-cfst.ps1");
+    const fakeCurl = join(tempDir, "fake-curl.ps1");
+    const resultPath = join(tempDir, "result.csv");
+    const topOutputPath = join(tempDir, "top10.txt");
+    const curlArgsPath = join(tempDir, "curl-args.txt");
+
+    writeFileSync(join(tempDir, "ip.txt"), "198.51.100.0/24\n", "utf8");
+    writeFakeCfst(fakeCfst, undefined);
+    writeFileSync(
+      fakeCurl,
+      [
+        `$args | Set-Content -Path "${curlArgsPath.replace(/\\/g, "\\\\")}" -Encoding UTF8`,
+        'Write-Output "{""ok"":true,""count"":10}"',
+        "exit 0"
+      ].join("\n"),
+      "utf8"
+    );
+
+    try {
+      const result = spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          join(repoRoot, "scripts", "update-cfst-top10.ps1"),
+          "-CfstDir",
+          tempDir,
+          "-CfstPath",
+          fakeCfst,
+          "-AddressFamily",
+          "IPv4",
+          "-BaseUrl",
+          "https://example.test",
+          "-GroupId",
+          "group-1",
+          "-ApiToken",
+          "token-1",
+          "-UploadClient",
+          "Curl",
+          "-CurlPath",
+          fakeCurl,
+          "-ResultPath",
+          resultPath,
+          "-TopOutputPath",
+          topOutputPath
+        ],
+        { encoding: "utf8", timeout: 5000 }
+      );
+
+      expect(`${result.stdout}\n${result.stderr}`).toContain("Upload client: curl");
+      expect(result.status).toBe(0);
+      const curlArgs = readFileSync(curlArgsPath, "utf8").trim().split(/\r?\n/);
+      expect(curlArgs).toEqual(expect.arrayContaining(["-X", "PUT", "--data-binary"]));
+      expect(curlArgs).toContain("Authorization: Bearer token-1");
+      expect(curlArgs).toContain("https://example.test/api/groups/group-1/ips");
+      const bodyArgIndex = curlArgs.indexOf("--data-binary") + 1;
+      expect(readFileSync(curlArgs[bodyArgIndex].replace(/^@/, ""), "utf8")).toContain("198.51.100.1");
+    } finally {
+      rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
 });

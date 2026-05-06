@@ -94,6 +94,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\D
 - `-Port 443`：CFST 测速端口。
 - `-ThreadCount 100`：CFST `-n` 延迟测速线程数。
 - `-LatencyLimit 150`：CFST `-tl` 平均延迟上限，单位 ms。
+- `-UploadClient Auto|Curl|PowerShell`：上传客户端，默认优先使用 `curl.exe`，没有 curl 时回退到 PowerShell。
+- `-CurlPath`：指定 `curl.exe` 路径，通常不需要设置。
 - `-Tcping`：关闭默认 HTTPing，改用 CFST 默认 TCPing 模式。
 - `-SkipUpload`：只生成 TOP10，不调用项目 API。
 
@@ -180,6 +182,7 @@ CFST 官方说明里也提到开机后第一次测速延迟可能偏高，因此
 ## 排错
 
 - 如果任务执行后没有上传，先手动运行脚本，确认环境变量和 API Token 正确。
+- 如果健康检查能访问但上传失败，先用 `curl.exe` 测试上传接口连通性：`curl.exe -X PUT -H "Content-Type: text/plain" --data-binary "1.1.1.1" "https://ck-tools.03261129.xyz/api/groups/<groupId>/ips"`。没有 Token 时应该返回 `{"error":"Unauthorized"}`，这说明接口可达。
 - 如果自动选择 IPv4，但你确认本机有 IPv6，可以运行 `ping -6 2606:4700:4700::1111` 检查公网 IPv6。
 - 如果代理软件正在运行，CFST 延迟可能会异常偏低。测速前建议关闭代理或把 CFST 排除。
 - `result.csv` 和 `top10.txt` 默认写在 CFST 下载目录中，可以用来确认实际上传的 IP。
