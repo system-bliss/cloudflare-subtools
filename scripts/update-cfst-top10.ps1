@@ -1,0 +1,184 @@
+param(
+  [string]$CfstDir = "C:\Users\101202108014\Downloads\cfst_windows_amd64",
+  [string]$CfstPath = "",
+  [ValidateSet("Auto", "IPv4", "IPv6")]
+  [string]$AddressFamily = "Auto",
+  [string]$BaseUrl = $env:SUBTOOLS_BASE_URL,
+  [string]$GroupId = $env:SUBTOOLS_GROUP_ID,
+  [string]$ApiToken = $env:SUBTOOLS_API_TOKEN,
+  [int]$Top = 10,
+  [int]$Port = 443,
+  [string]$ResultPath = "",
+  [string]$TopOutputPath = "",
+  [switch]$SkipUpload
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+function Join-IfRelative([string]$BasePath, [string]$PathValue) {
+  if ([System.IO.Path]::IsPathRooted($PathValue)) {
+    return $PathValue
+  }
+  return Join-Path $BasePath $PathValue
+}
+
+function Test-IPv6Internet {
+  $hasAddress = $true
+  $hasRoute = $true
+
+  try {
+    $globalAddresses = @(
+      Get-NetIPAddress -AddressFamily IPv6 -ErrorAction Stop |
+        Where-Object {
+          $_.IPAddress -and
+          $_.IPAddress -notmatch "^(::1|fe80:|fc|fd)" -and
+          $_.AddressState -ne "Deprecated"
+        }
+    )
+    $hasAddress = $globalAddresses.Count -gt 0
+  } catch {
+    $hasAddress = $true
+  }
+
+  try {
+    $defaultRoutes = @(
+      Get-NetRoute -AddressFamily IPv6 -DestinationPrefix "::/0" -ErrorAction Stop
+    )
+    $hasRoute = $defaultRoutes.Count -gt 0
+  } catch {
+    $hasRoute = $true
+  }
+
+  & ping.exe -6 -n 1 -w 3000 "2606:4700:4700::1111" *> $null
+  return $hasAddress -and $hasRoute -and ($LASTEXITCODE -eq 0)
+}
+
+function Get-CsvIpColumn($Rows) {
+  $columns = @($Rows[0].PSObject.Properties.Name)
+  $matched = @($columns | Where-Object { $_ -match "IP" -or $_ -match "地址" } | Select-Object -First 1)
+  if ($matched.Count -gt 0) {
+    return $matched[0]
+  }
+  return $columns[0]
+}
+
+if ($Top -lt 1) {
+  throw "Top must be greater than 0."
+}
+
+$resolvedCfstDir = (Resolve-Path -LiteralPath $CfstDir).Path
+if ([string]::IsNullOrWhiteSpace($CfstPath)) {
+  $CfstPath = Join-Path $resolvedCfstDir "cfst.exe"
+} else {
+  $CfstPath = Join-IfRelative $resolvedCfstDir $CfstPath
+}
+
+if (-not (Test-Path -LiteralPath $CfstPath -PathType Leaf)) {
+  throw "CFST executable not found: $CfstPath"
+}
+
+if ([string]::IsNullOrWhiteSpace($ResultPath)) {
+  $ResultPath = Join-Path $resolvedCfstDir "result.csv"
+} else {
+  $ResultPath = Join-IfRelative $resolvedCfstDir $ResultPath
+}
+
+if ([string]::IsNullOrWhiteSpace($TopOutputPath)) {
+  $TopOutputPath = Join-Path $resolvedCfstDir "top10.txt"
+} else {
+  $TopOutputPath = Join-IfRelative $resolvedCfstDir $TopOutputPath
+}
+
+$selectedFamily = $AddressFamily
+if ($AddressFamily -eq "Auto") {
+  $selectedFamily = if (Test-IPv6Internet) { "IPv6" } else { "IPv4" }
+}
+
+$ipFileName = if ($selectedFamily -eq "IPv6") { "ipv6.txt" } else { "ip.txt" }
+$ipFilePath = Join-Path $resolvedCfstDir $ipFileName
+if (-not (Test-Path -LiteralPath $ipFilePath -PathType Leaf)) {
+  throw "CFST IP data file not found: $ipFilePath"
+}
+
+if (Test-Path -LiteralPath $ResultPath -PathType Leaf) {
+  Remove-Item -LiteralPath $ResultPath -Force
+}
+
+Write-Host "CFST directory: $resolvedCfstDir"
+Write-Host "IPv6 internet available: $($selectedFamily -eq 'IPv6')"
+Write-Host "Using $selectedFamily source file: $ipFilePath"
+
+$arguments = @(
+  "-f", $ipFilePath,
+  "-o", $ResultPath,
+  "-p", [string]$Top,
+  "-dn", [string]$Top,
+  "-tp", [string]$Port
+)
+
+& $CfstPath @arguments
+if ($LASTEXITCODE -ne 0) {
+  throw "CFST exited with code $LASTEXITCODE."
+}
+
+if (-not (Test-Path -LiteralPath $ResultPath -PathType Leaf)) {
+  throw "CFST did not create result file: $ResultPath"
+}
+
+$rows = @(Import-Csv -LiteralPath $ResultPath)
+if ($rows.Count -eq 0) {
+  throw "CFST result file has no rows: $ResultPath"
+}
+
+$ipColumn = Get-CsvIpColumn $rows
+$topIps = @(
+  $rows |
+    Select-Object -First $Top |
+    ForEach-Object {
+      $value = [string]($_.$ipColumn)
+      $value = $value.Trim()
+      if ($value) {
+        $value
+      }
+    }
+)
+
+if ($topIps.Count -eq 0) {
+  throw "No IP addresses were found in CFST result file: $ResultPath"
+}
+
+Set-Content -LiteralPath $TopOutputPath -Value $topIps -Encoding UTF8
+Write-Host "TOP10 output: $TopOutputPath"
+Write-Host "TOP10:"
+$topIps | ForEach-Object { Write-Host "  $_" }
+
+if ($SkipUpload) {
+  Write-Host "SkipUpload is set; upload was not sent."
+  exit 0
+}
+
+if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
+  throw "BaseUrl is required. Pass -BaseUrl or set SUBTOOLS_BASE_URL."
+}
+if ([string]::IsNullOrWhiteSpace($GroupId)) {
+  throw "GroupId is required. Pass -GroupId or set SUBTOOLS_GROUP_ID."
+}
+if ([string]::IsNullOrWhiteSpace($ApiToken)) {
+  throw "ApiToken is required. Pass -ApiToken or set SUBTOOLS_API_TOKEN."
+}
+
+$uploadBody = $topIps -join "`n"
+$escapedGroupId = [System.Uri]::EscapeDataString($GroupId)
+$uploadUrl = "$($BaseUrl.TrimEnd('/'))/api/groups/$escapedGroupId/ips"
+
+Write-Host "Uploading TOP$($topIps.Count) to $uploadUrl"
+$response = Invoke-RestMethod `
+  -Method Put `
+  -Uri $uploadUrl `
+  -Headers @{ Authorization = "Bearer $ApiToken" } `
+  -ContentType "text/plain; charset=utf-8" `
+  -Body $uploadBody
+
+Write-Host "Upload response:"
+$response | ConvertTo-Json -Depth 8

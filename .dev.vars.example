@@ -1,0 +1,3 @@
+ADMIN_PASSWORD=change-this-admin-password
+API_TOKEN=change-this-api-token
+SESSION_SECRET=change-this-long-random-session-secret
