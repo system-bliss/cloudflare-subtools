@@ -8,8 +8,17 @@ param(
   [string]$ApiToken = $env:SUBTOOLS_API_TOKEN,
   [int]$Top = 10,
   [int]$Port = 443,
+  [int]$ThreadCount = 100,
+  [int]$LatencyLimit = 150,
+  [int]$IPv6ProbeAttempts = 3,
+  [int]$IPv6ProbeMinSuccesses = 2,
+  [int]$IPv6ProbeTimeoutMs = 1500,
   [string]$ResultPath = "",
   [string]$TopOutputPath = "",
+  [ValidateSet("Auto", "Curl", "PowerShell")]
+  [string]$UploadClient = "Auto",
+  [string]$CurlPath = "",
+  [switch]$Tcping,
   [switch]$SkipUpload
 )
 
@@ -23,7 +32,26 @@ function Join-IfRelative([string]$BasePath, [string]$PathValue) {
   return Join-Path $BasePath $PathValue
 }
 
-function Test-IPv6Internet {
+function Resolve-ConfiguredValue([string]$ProvidedValue, [string]$EnvironmentName) {
+  if (-not [string]::IsNullOrWhiteSpace($ProvidedValue)) {
+    return $ProvidedValue
+  }
+
+  foreach ($target in @(
+    [System.EnvironmentVariableTarget]::Process,
+    [System.EnvironmentVariableTarget]::User,
+    [System.EnvironmentVariableTarget]::Machine
+  )) {
+    $value = [System.Environment]::GetEnvironmentVariable($EnvironmentName, $target)
+    if (-not [string]::IsNullOrWhiteSpace($value)) {
+      return $value
+    }
+  }
+
+  return ""
+}
+
+function Test-IPv6Internet([int]$ProbeAttempts, [int]$ProbeMinSuccesses, [int]$ProbeTimeoutMs) {
   $hasAddress = $true
   $hasRoute = $true
 
@@ -50,8 +78,20 @@ function Test-IPv6Internet {
     $hasRoute = $true
   }
 
-  & ping.exe -6 -n 1 -w 3000 "2606:4700:4700::1111" *> $null
-  return $hasAddress -and $hasRoute -and ($LASTEXITCODE -eq 0)
+  if (-not $hasAddress -or -not $hasRoute) {
+    return $false
+  }
+
+  $successes = 0
+  for ($attempt = 1; $attempt -le $ProbeAttempts; $attempt++) {
+    & ping.exe -6 -n 1 -w $ProbeTimeoutMs "2606:4700:4700::1111" *> $null
+    if ($LASTEXITCODE -eq 0) {
+      $successes += 1
+    }
+  }
+
+  Write-Host "IPv6 probe successes: $successes/$ProbeAttempts (required: $ProbeMinSuccesses)"
+  return $successes -ge $ProbeMinSuccesses
 }
 
 function Get-CsvIpColumn($Rows) {
@@ -63,9 +103,116 @@ function Get-CsvIpColumn($Rows) {
   return $columns[0]
 }
 
+function Resolve-CurlPath([string]$PreferredPath) {
+  if (-not [string]::IsNullOrWhiteSpace($PreferredPath)) {
+    if (-not (Test-Path -LiteralPath $PreferredPath -PathType Leaf)) {
+      throw "CurlPath not found: $PreferredPath"
+    }
+    return $PreferredPath
+  }
+
+  $curl = Get-Command "curl.exe" -ErrorAction SilentlyContinue
+  if ($curl) {
+    return $curl.Source
+  }
+  return ""
+}
+
+function Invoke-CurlUpload(
+  [string]$CurlExecutable,
+  [string]$Url,
+  [string]$Token,
+  [string]$BodyPath
+) {
+  $curlArguments = @(
+    "--silent",
+    "--show-error",
+    "--fail-with-body",
+    "--location",
+    "--ipv4",
+    "--retry", "4",
+    "--retry-all-errors",
+    "--retry-delay", "5",
+    "--connect-timeout", "60",
+    "--max-time", "180",
+    "-X", "PUT",
+    "-H", "Authorization: Bearer $Token",
+    "-H", "Content-Type: text/plain; charset=utf-8",
+    "--data-binary", "@$BodyPath",
+    $Url
+  )
+
+  $previousErrorActionPreference = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $output = & $CurlExecutable @curlArguments 2>&1
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+
+  if ($exitCode -ne 0) {
+    throw "curl upload failed with exit code $exitCode.`n$output"
+  }
+  return ($output -join "`n")
+}
+
+function Invoke-PowerShellUpload(
+  [string]$Url,
+  [string]$Token,
+  [string]$Body
+) {
+  [System.Net.ServicePointManager]::Expect100Continue = $false
+  [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+
+  try {
+    return Invoke-RestMethod `
+      -Method Put `
+      -Uri $Url `
+      -Headers @{ Authorization = "Bearer $Token" } `
+      -ContentType "text/plain; charset=utf-8" `
+      -Body $Body `
+      -TimeoutSec 90
+  } catch {
+    $details = @($_.Exception.Message)
+    if ($_.Exception.Response) {
+      $details += "HTTP status: $([int]$_.Exception.Response.StatusCode)"
+      try {
+        $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+        $details += "Response body: $($reader.ReadToEnd())"
+      } catch {
+        $details += "Response body could not be read."
+      }
+    }
+    if ($_.Exception.InnerException) {
+      $details += "Inner error: $($_.Exception.InnerException.GetType().FullName): $($_.Exception.InnerException.Message)"
+    }
+    throw "PowerShell upload failed.`n$($details -join "`n")"
+  }
+}
+
 if ($Top -lt 1) {
   throw "Top must be greater than 0."
 }
+if ($ThreadCount -lt 1 -or $ThreadCount -gt 1000) {
+  throw "ThreadCount must be between 1 and 1000."
+}
+if ($LatencyLimit -lt 1) {
+  throw "LatencyLimit must be greater than 0."
+}
+if ($IPv6ProbeAttempts -lt 1) {
+  throw "IPv6ProbeAttempts must be greater than 0."
+}
+if ($IPv6ProbeMinSuccesses -lt 1 -or $IPv6ProbeMinSuccesses -gt $IPv6ProbeAttempts) {
+  throw "IPv6ProbeMinSuccesses must be between 1 and IPv6ProbeAttempts."
+}
+if ($IPv6ProbeTimeoutMs -lt 100) {
+  throw "IPv6ProbeTimeoutMs must be at least 100."
+}
+
+$BaseUrl = Resolve-ConfiguredValue $BaseUrl "SUBTOOLS_BASE_URL"
+$GroupId = Resolve-ConfiguredValue $GroupId "SUBTOOLS_GROUP_ID"
+$ApiToken = Resolve-ConfiguredValue $ApiToken "SUBTOOLS_API_TOKEN"
 
 $resolvedCfstDir = (Resolve-Path -LiteralPath $CfstDir).Path
 if ([string]::IsNullOrWhiteSpace($CfstPath)) {
@@ -92,7 +239,7 @@ if ([string]::IsNullOrWhiteSpace($TopOutputPath)) {
 
 $selectedFamily = $AddressFamily
 if ($AddressFamily -eq "Auto") {
-  $selectedFamily = if (Test-IPv6Internet) { "IPv6" } else { "IPv4" }
+  $selectedFamily = if (Test-IPv6Internet $IPv6ProbeAttempts $IPv6ProbeMinSuccesses $IPv6ProbeTimeoutMs) { "IPv6" } else { "IPv4" }
 }
 
 $ipFileName = if ($selectedFamily -eq "IPv6") { "ipv6.txt" } else { "ip.txt" }
@@ -108,18 +255,27 @@ if (Test-Path -LiteralPath $ResultPath -PathType Leaf) {
 Write-Host "CFST directory: $resolvedCfstDir"
 Write-Host "IPv6 internet available: $($selectedFamily -eq 'IPv6')"
 Write-Host "Using $selectedFamily source file: $ipFilePath"
+Write-Host "CFST mode: $(if ($Tcping) { 'TCPing' } else { 'HTTPing' })"
+Write-Host "CFST thread count: $ThreadCount"
+Write-Host "CFST latency limit: $LatencyLimit ms"
 
 $arguments = @(
   "-f", $ipFilePath,
   "-o", $ResultPath,
   "-p", [string]$Top,
   "-dn", [string]$Top,
-  "-tp", [string]$Port
+  "-tp", [string]$Port,
+  "-n", [string]$ThreadCount,
+  "-tl", [string]$LatencyLimit
 )
+if (-not $Tcping) {
+  $arguments += "-httping"
+}
 
-& $CfstPath @arguments
-if ($LASTEXITCODE -ne 0) {
-  throw "CFST exited with code $LASTEXITCODE."
+[System.Environment]::NewLine | & $CfstPath @arguments
+$cfstExitCode = $LASTEXITCODE
+if ($cfstExitCode -ne 0) {
+  throw "CFST exited with code $cfstExitCode."
 }
 
 if (-not (Test-Path -LiteralPath $ResultPath -PathType Leaf)) {
@@ -171,14 +327,23 @@ if ([string]::IsNullOrWhiteSpace($ApiToken)) {
 $uploadBody = $topIps -join "`n"
 $escapedGroupId = [System.Uri]::EscapeDataString($GroupId)
 $uploadUrl = "$($BaseUrl.TrimEnd('/'))/api/groups/$escapedGroupId/ips"
+$uploadBodyPath = Join-Path ([System.IO.Path]::GetDirectoryName($TopOutputPath)) "top10-upload.txt"
+Set-Content -LiteralPath $uploadBodyPath -Value $topIps -Encoding UTF8
 
 Write-Host "Uploading TOP$($topIps.Count) to $uploadUrl"
-$response = Invoke-RestMethod `
-  -Method Put `
-  -Uri $uploadUrl `
-  -Headers @{ Authorization = "Bearer $ApiToken" } `
-  -ContentType "text/plain; charset=utf-8" `
-  -Body $uploadBody
+$curlExecutable = Resolve-CurlPath $CurlPath
+
+if ($UploadClient -eq "Curl" -or ($UploadClient -eq "Auto" -and $curlExecutable)) {
+  Write-Host "Upload client: curl"
+  $response = Invoke-CurlUpload $curlExecutable $uploadUrl $ApiToken $uploadBodyPath
+} else {
+  Write-Host "Upload client: PowerShell"
+  $response = Invoke-PowerShellUpload $uploadUrl $ApiToken $uploadBody
+}
 
 Write-Host "Upload response:"
-$response | ConvertTo-Json -Depth 8
+if ($response -is [string]) {
+  Write-Host $response
+} else {
+  $response | ConvertTo-Json -Depth 8
+}

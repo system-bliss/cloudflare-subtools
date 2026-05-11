@@ -121,7 +121,7 @@ Invoke-RestMethod `
 C:\Users\101202108014\Downloads\cfst_windows_amd64\cfst.exe
 ```
 
-脚本会自动判断本机 IPv6 公网连通性；支持 IPv6 时使用 `ipv6.txt`，否则使用 `ip.txt`，优选后取 TOP10 并通过 `PUT /api/groups/:groupId/ips` 上传到项目。详细的手动运行、定时任务和开机任务配置见 [docs/cfst-windows-automation.md](docs/cfst-windows-automation.md)。
+脚本会自动判断本机 IPv6 公网连通性；默认 3 次 IPv6 探测至少成功 2 次才使用 `ipv6.txt`，否则使用 `ip.txt`，默认带 `-n 100 -httping -tl 150` 优选参数，取 TOP10 并通过 `PUT /api/groups/:groupId/ips` 上传到项目。分组 ID 查询、手动运行、环境变量配置、定时任务和开机任务配置见 [docs/cfst-windows-automation.md](docs/cfst-windows-automation.md)。
 
 ## 订阅说明
 

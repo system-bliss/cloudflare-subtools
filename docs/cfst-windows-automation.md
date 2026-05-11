@@ -19,7 +19,41 @@ C:\Users\101202108014\Downloads\cfst_windows_amd64
 5. 读取 CSV 前 10 行 IP，写入 `top10.txt`。
 6. 通过 `PUT /api/groups/:groupId/ips` 上传 TOP10 到项目。
 
-IPv6 判断包含三层检查：本机全局 IPv6 地址、IPv6 默认路由、对 `2606:4700:4700::1111` 的 IPv6 ping。三者满足才会自动选择 IPv6。
+脚本会给 CFST 自动发送一次回车，避免 CFST 在 Windows 控制台里停在“按下 回车键 或 Ctrl+C 退出”。
+
+IPv6 判断包含三层检查：本机全局 IPv6 地址、IPv6 默认路由、对 `2606:4700:4700::1111` 的多次 IPv6 ping。默认 3 次探测至少成功 2 次才会自动选择 IPv6，避免网络抖动时一次运行选 IPv6、下一次又回落 IPv4。
+
+CFST 默认会带上这些优选参数：
+
+```powershell
+-n 100 -httping -tl 150
+```
+
+含义：
+
+- `-n 100`：延迟测速线程数限制为 100。
+- `-httping`：使用 HTTPing 模式测速。
+- `-tl 150`：只输出平均延迟低于 150 ms 的结果。
+
+## 查询 IP 分组 ID
+
+后台登录后，展开对应 IP 分组卡片，在订阅链接里可以看到分组 ID。订阅链接格式类似：
+
+```text
+https://ck-tools.03261129.xyz/sub/<groupId>/<subscriptionToken>?format=clash
+```
+
+其中 `/sub/` 后面的第一段就是 `groupId`。例如：
+
+```text
+https://ck-tools.03261129.xyz/sub/cf-preferred/abc123?format=clash
+```
+
+这里的分组 ID 就是：
+
+```text
+cf-preferred
+```
 
 ## 首次配置
 
@@ -31,7 +65,7 @@ setx SUBTOOLS_GROUP_ID "<后台 IP 分组 id>"
 setx SUBTOOLS_API_TOKEN "<API_TOKEN>"
 ```
 
-设置后重新打开 PowerShell，让新环境变量生效。
+脚本会优先读取当前进程环境变量；如果当前窗口还没有拿到 `setx` 写入的新值，会继续读取 Windows 用户级和系统级环境变量。因此执行完上面的 `setx` 后，可以直接在当前 PowerShell 窗口运行脚本。重新打开 PowerShell 仍然可以让其他命令也看到这些新变量。
 
 手动运行一次：
 
@@ -58,6 +92,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\D
 - `-AddressFamily Auto|IPv4|IPv6`：自动判断或强制地址族。
 - `-Top 10`：上传前多少个结果。
 - `-Port 443`：CFST 测速端口。
+- `-ThreadCount 100`：CFST `-n` 延迟测速线程数。
+- `-LatencyLimit 150`：CFST `-tl` 平均延迟上限，单位 ms。
+- `-IPv6ProbeAttempts 3`：自动模式下 IPv6 ping 探测次数。
+- `-IPv6ProbeMinSuccesses 2`：自动模式下选择 IPv6 所需的最少成功次数。
+- `-IPv6ProbeTimeoutMs 1500`：每次 IPv6 ping 探测超时时间，单位 ms。
+- `-UploadClient Auto|Curl|PowerShell`：上传客户端，默认优先使用 `curl.exe`，没有 curl 时回退到 PowerShell。
+- `-CurlPath`：指定 `curl.exe` 路径，通常不需要设置。
+- `-Tcping`：关闭默认 HTTPing，改用 CFST 默认 TCPing 模式。
 - `-SkipUpload`：只生成 TOP10，不调用项目 API。
 
 ## 创建每日定时任务
@@ -143,6 +185,7 @@ CFST 官方说明里也提到开机后第一次测速延迟可能偏高，因此
 ## 排错
 
 - 如果任务执行后没有上传，先手动运行脚本，确认环境变量和 API Token 正确。
+- 如果健康检查能访问但上传失败，先用 `curl.exe` 测试上传接口连通性：`curl.exe -X PUT -H "Content-Type: text/plain" --data-binary "1.1.1.1" "https://ck-tools.03261129.xyz/api/groups/<groupId>/ips"`。没有 Token 时应该返回 `{"error":"Unauthorized"}`，这说明接口可达。
 - 如果自动选择 IPv4，但你确认本机有 IPv6，可以运行 `ping -6 2606:4700:4700::1111` 检查公网 IPv6。
 - 如果代理软件正在运行，CFST 延迟可能会异常偏低。测速前建议关闭代理或把 CFST 排除。
 - `result.csv` 和 `top10.txt` 默认写在 CFST 下载目录中，可以用来确认实际上传的 IP。
