@@ -21,7 +21,7 @@ C:\Users\101202108014\Downloads\cfst_windows_amd64
 
 脚本会给 CFST 自动发送一次回车，避免 CFST 在 Windows 控制台里停在“按下 回车键 或 Ctrl+C 退出”。
 
-IPv6 判断包含三层检查：本机全局 IPv6 地址、IPv6 默认路由、对 `2606:4700:4700::1111` 的 IPv6 ping。三者满足才会自动选择 IPv6。
+IPv6 判断包含三层检查：本机全局 IPv6 地址、IPv6 默认路由、对 `2606:4700:4700::1111` 的多次 IPv6 ping。默认 3 次探测至少成功 2 次才会自动选择 IPv6，避免网络抖动时一次运行选 IPv6、下一次又回落 IPv4。
 
 CFST 默认会带上这些优选参数：
 
@@ -65,7 +65,7 @@ setx SUBTOOLS_GROUP_ID "<后台 IP 分组 id>"
 setx SUBTOOLS_API_TOKEN "<API_TOKEN>"
 ```
 
-设置后重新打开 PowerShell，让新环境变量生效。
+脚本会优先读取当前进程环境变量；如果当前窗口还没有拿到 `setx` 写入的新值，会继续读取 Windows 用户级和系统级环境变量。因此执行完上面的 `setx` 后，可以直接在当前 PowerShell 窗口运行脚本。重新打开 PowerShell 仍然可以让其他命令也看到这些新变量。
 
 手动运行一次：
 
@@ -94,6 +94,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\D
 - `-Port 443`：CFST 测速端口。
 - `-ThreadCount 100`：CFST `-n` 延迟测速线程数。
 - `-LatencyLimit 150`：CFST `-tl` 平均延迟上限，单位 ms。
+- `-IPv6ProbeAttempts 3`：自动模式下 IPv6 ping 探测次数。
+- `-IPv6ProbeMinSuccesses 2`：自动模式下选择 IPv6 所需的最少成功次数。
+- `-IPv6ProbeTimeoutMs 1500`：每次 IPv6 ping 探测超时时间，单位 ms。
 - `-UploadClient Auto|Curl|PowerShell`：上传客户端，默认优先使用 `curl.exe`，没有 curl 时回退到 PowerShell。
 - `-CurlPath`：指定 `curl.exe` 路径，通常不需要设置。
 - `-Tcping`：关闭默认 HTTPing，改用 CFST 默认 TCPing 模式。

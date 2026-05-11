@@ -212,6 +212,93 @@ describeWindows("CFST Windows updater script", () => {
     }
   });
 
+  it("reads SUBTOOLS settings from the user environment when process env is stale", () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "cfst-user-env-"));
+    const fakeCfst = join(tempDir, "fake-cfst.ps1");
+    const fakeCurl = join(tempDir, "fake-curl.ps1");
+    const wrapper = join(tempDir, "run-with-user-env.ps1");
+    const resultPath = join(tempDir, "result.csv");
+    const topOutputPath = join(tempDir, "top10.txt");
+    const curlArgsPath = join(tempDir, "curl-args.txt");
+
+    writeFileSync(join(tempDir, "ip.txt"), "198.51.100.0/24\n", "utf8");
+    writeFakeCfst(fakeCfst, undefined);
+    writeFileSync(
+      fakeCurl,
+      [
+        `$args | Set-Content -Path "${curlArgsPath.replace(/\\/g, "\\\\")}" -Encoding UTF8`,
+        'Write-Output "{""ok"":true,""count"":10}"',
+        "exit 0"
+      ].join("\n"),
+      "utf8"
+    );
+    writeFileSync(
+      wrapper,
+      [
+        "param(",
+        "  [string]$ScriptPath,",
+        "  [string]$CfstDir,",
+        "  [string]$CfstPath,",
+        "  [string]$CurlPath,",
+        "  [string]$ResultPath,",
+        "  [string]$TopOutputPath",
+        ")",
+        "$ErrorActionPreference = 'Stop'",
+        "$names = @('SUBTOOLS_BASE_URL', 'SUBTOOLS_GROUP_ID', 'SUBTOOLS_API_TOKEN')",
+        "$oldUser = @{}",
+        "foreach ($name in $names) {",
+        "  $oldUser[$name] = [Environment]::GetEnvironmentVariable($name, 'User')",
+        "  Remove-Item -LiteralPath \"Env:$name\" -ErrorAction SilentlyContinue",
+        "}",
+        "try {",
+        "  [Environment]::SetEnvironmentVariable('SUBTOOLS_BASE_URL', 'https://example.test', 'User')",
+        "  [Environment]::SetEnvironmentVariable('SUBTOOLS_GROUP_ID', 'group-from-user-env', 'User')",
+        "  [Environment]::SetEnvironmentVariable('SUBTOOLS_API_TOKEN', 'token-from-user-env', 'User')",
+        "  & $ScriptPath -CfstDir $CfstDir -CfstPath $CfstPath -AddressFamily IPv4 -UploadClient Curl -CurlPath $CurlPath -ResultPath $ResultPath -TopOutputPath $TopOutputPath",
+        "} finally {",
+        "  foreach ($name in $names) {",
+        "    [Environment]::SetEnvironmentVariable($name, $oldUser[$name], 'User')",
+        "  }",
+        "}"
+      ].join("\n"),
+      "utf8"
+    );
+
+    try {
+      const result = spawnSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          wrapper,
+          "-ScriptPath",
+          join(repoRoot, "scripts", "update-cfst-top10.ps1"),
+          "-CfstDir",
+          tempDir,
+          "-CfstPath",
+          fakeCfst,
+          "-CurlPath",
+          fakeCurl,
+          "-ResultPath",
+          resultPath,
+          "-TopOutputPath",
+          topOutputPath
+        ],
+        { encoding: "utf8", timeout: 5000 }
+      );
+
+      expect(`${result.stdout}\n${result.stderr}`).toContain("Upload client: curl");
+      expect(result.status).toBe(0);
+      const curlArgs = readFileSync(curlArgsPath, "utf8").trim().split(/\r?\n/);
+      expect(curlArgs).toContain("Authorization: Bearer token-from-user-env");
+      expect(curlArgs).toContain("https://example.test/api/groups/group-from-user-env/ips");
+    } finally {
+      rmSync(tempDir, { force: true, recursive: true });
+    }
+  });
+
   it("reports curl failures after collecting stderr and exit code", () => {
     const tempDir = mkdtempSync(join(tmpdir(), "cfst-curl-fail-"));
     const fakeCfst = join(tempDir, "fake-cfst.ps1");

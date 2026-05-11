@@ -10,6 +10,9 @@ param(
   [int]$Port = 443,
   [int]$ThreadCount = 100,
   [int]$LatencyLimit = 150,
+  [int]$IPv6ProbeAttempts = 3,
+  [int]$IPv6ProbeMinSuccesses = 2,
+  [int]$IPv6ProbeTimeoutMs = 1500,
   [string]$ResultPath = "",
   [string]$TopOutputPath = "",
   [ValidateSet("Auto", "Curl", "PowerShell")]
@@ -29,7 +32,26 @@ function Join-IfRelative([string]$BasePath, [string]$PathValue) {
   return Join-Path $BasePath $PathValue
 }
 
-function Test-IPv6Internet {
+function Resolve-ConfiguredValue([string]$ProvidedValue, [string]$EnvironmentName) {
+  if (-not [string]::IsNullOrWhiteSpace($ProvidedValue)) {
+    return $ProvidedValue
+  }
+
+  foreach ($target in @(
+    [System.EnvironmentVariableTarget]::Process,
+    [System.EnvironmentVariableTarget]::User,
+    [System.EnvironmentVariableTarget]::Machine
+  )) {
+    $value = [System.Environment]::GetEnvironmentVariable($EnvironmentName, $target)
+    if (-not [string]::IsNullOrWhiteSpace($value)) {
+      return $value
+    }
+  }
+
+  return ""
+}
+
+function Test-IPv6Internet([int]$ProbeAttempts, [int]$ProbeMinSuccesses, [int]$ProbeTimeoutMs) {
   $hasAddress = $true
   $hasRoute = $true
 
@@ -56,8 +78,20 @@ function Test-IPv6Internet {
     $hasRoute = $true
   }
 
-  & ping.exe -6 -n 1 -w 3000 "2606:4700:4700::1111" *> $null
-  return $hasAddress -and $hasRoute -and ($LASTEXITCODE -eq 0)
+  if (-not $hasAddress -or -not $hasRoute) {
+    return $false
+  }
+
+  $successes = 0
+  for ($attempt = 1; $attempt -le $ProbeAttempts; $attempt++) {
+    & ping.exe -6 -n 1 -w $ProbeTimeoutMs "2606:4700:4700::1111" *> $null
+    if ($LASTEXITCODE -eq 0) {
+      $successes += 1
+    }
+  }
+
+  Write-Host "IPv6 probe successes: $successes/$ProbeAttempts (required: $ProbeMinSuccesses)"
+  return $successes -ge $ProbeMinSuccesses
 }
 
 function Get-CsvIpColumn($Rows) {
@@ -166,6 +200,19 @@ if ($ThreadCount -lt 1 -or $ThreadCount -gt 1000) {
 if ($LatencyLimit -lt 1) {
   throw "LatencyLimit must be greater than 0."
 }
+if ($IPv6ProbeAttempts -lt 1) {
+  throw "IPv6ProbeAttempts must be greater than 0."
+}
+if ($IPv6ProbeMinSuccesses -lt 1 -or $IPv6ProbeMinSuccesses -gt $IPv6ProbeAttempts) {
+  throw "IPv6ProbeMinSuccesses must be between 1 and IPv6ProbeAttempts."
+}
+if ($IPv6ProbeTimeoutMs -lt 100) {
+  throw "IPv6ProbeTimeoutMs must be at least 100."
+}
+
+$BaseUrl = Resolve-ConfiguredValue $BaseUrl "SUBTOOLS_BASE_URL"
+$GroupId = Resolve-ConfiguredValue $GroupId "SUBTOOLS_GROUP_ID"
+$ApiToken = Resolve-ConfiguredValue $ApiToken "SUBTOOLS_API_TOKEN"
 
 $resolvedCfstDir = (Resolve-Path -LiteralPath $CfstDir).Path
 if ([string]::IsNullOrWhiteSpace($CfstPath)) {
@@ -192,7 +239,7 @@ if ([string]::IsNullOrWhiteSpace($TopOutputPath)) {
 
 $selectedFamily = $AddressFamily
 if ($AddressFamily -eq "Auto") {
-  $selectedFamily = if (Test-IPv6Internet) { "IPv6" } else { "IPv4" }
+  $selectedFamily = if (Test-IPv6Internet $IPv6ProbeAttempts $IPv6ProbeMinSuccesses $IPv6ProbeTimeoutMs) { "IPv6" } else { "IPv4" }
 }
 
 $ipFileName = if ($selectedFamily -eq "IPv6") { "ipv6.txt" } else { "ip.txt" }
