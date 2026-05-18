@@ -42,6 +42,8 @@ const T = {
   echConfig: "ECH \u57df\u540d\u6216 Base64 \u914d\u7f6e",
   active: "\u8fd0\u884c\u4e2d",
   security: "\u5b89\u5168",
+  collapse: "\u6536\u8d77",
+  expand: "\u5c55\u5f00",
   emptyTime: "-"
 } as const;
 
@@ -180,7 +182,11 @@ function page(title: string, body: string): string {
       border-radius: 8px;
     }
     .panel.create { background: #fff; }
+    .panel.collapsible { overflow: hidden; }
+    .panel.collapsed { gap: 0; background: #fff; }
+    .panel.collapsed > :not(.panel-head) { display: none; }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .panel-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .pill {
       display: inline-flex;
       align-items: center;
@@ -248,6 +254,18 @@ function page(title: string, body: string): string {
     button.secondary, .button.secondary { border-color: var(--line); background: #fff; color: var(--text); }
     button.ghost { border-color: transparent; background: transparent; color: var(--accent); padding-inline: 8px; }
     button.danger { border-color: #ad2927; background: var(--red); }
+    button.panel-toggle {
+      width: 34px;
+      min-width: 34px;
+      min-height: 34px;
+      padding: 0;
+      border-color: var(--line);
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: #124f9f;
+      font-size: 18px;
+      line-height: 1;
+    }
     .muted { color: var(--muted); font-size: 13px; }
     .error {
       padding: 10px 12px;
@@ -381,6 +399,10 @@ export function renderLogin(error?: string): string {
   );
 }
 
+function panelToggle(): string {
+  return `<button class="panel-toggle" type="button" data-panel-toggle aria-expanded="true" aria-label="${T.collapse}" title="${T.collapse}">-</button>`;
+}
+
 function templateForm(template: NodeTemplate | undefined): string {
   const isNew = !template;
   const value = template ?? {
@@ -398,14 +420,17 @@ function templateForm(template: NodeTemplate | undefined): string {
     ech: ""
   };
 
-  return `<form class="panel ${isNew ? "create" : ""}" method="post" action="/admin/templates/save">
+  return `<form class="panel ${isNew ? "create" : "collapsible"}" method="post" action="/admin/templates/save">
     <input type="hidden" name="id" value="${escapeHtml(value.id)}">
     <div class="panel-head">
       <div class="stack">
         <h3>${isNew ? T.newTemplate : escapeHtml(value.remark)}</h3>
         ${isNew ? "" : `<span class="muted">${escapeHtml(value.id)}</span>`}
       </div>
-      <span class="pill">${isNew ? T.newTemplate : escapeHtml(protocolLabel(value))}</span>
+      <div class="panel-actions">
+        <span class="pill">${isNew ? T.newTemplate : escapeHtml(protocolLabel(value))}</span>
+        ${isNew ? "" : panelToggle()}
+      </div>
     </div>
     <div class="grid three">
       <label>${T.remark}
@@ -476,14 +501,17 @@ function groupForm(group: IpGroup | undefined, templates: NodeTemplate[], origin
   const clashUrl = group ? `${origin}/sub/${encodeURIComponent(group.id)}/${encodeURIComponent(group.subscriptionToken)}?format=clash` : "";
   const v2rayUrl = group ? `${origin}/sub/${encodeURIComponent(group.id)}/${encodeURIComponent(group.subscriptionToken)}?format=v2rayn` : "";
 
-  return `<form class="panel ${isNew ? "create" : ""}" method="post" action="/admin/groups/save">
+  return `<form class="panel ${isNew ? "create" : "collapsible"}" method="post" action="/admin/groups/save">
     <input type="hidden" name="id" value="${escapeHtml(value.id)}">
     <div class="panel-head">
       <div class="stack">
         <h3>${isNew ? T.newGroup : escapeHtml(value.name)}</h3>
         ${isNew ? "" : `<span class="muted">${value.ips.length} ${T.endpointCount} · ${T.updatedAt} ${escapeHtml(value.updatedAt)}</span>`}
       </div>
-      <span class="pill green">${value.templateIds.length} ${T.templates}</span>
+      <div class="panel-actions">
+        <span class="pill green">${value.templateIds.length} ${T.templates}</span>
+        ${isNew ? "" : panelToggle()}
+      </div>
     </div>
     <label>${T.groupName}
       <input name="name" value="${escapeHtml(value.name)}" required>
@@ -518,6 +546,19 @@ function groupForm(group: IpGroup | undefined, templates: NodeTemplate[], origin
 function adminScript(): string {
   return `<script>
 document.addEventListener("click", function (event) {
+  var panelButton = event.target.closest("[data-panel-toggle]");
+  if (panelButton) {
+    var panel = panelButton.closest(".panel");
+    if (!panel) return;
+    var collapsed = panel.classList.toggle("collapsed");
+    var label = collapsed ? "${T.expand}" : "${T.collapse}";
+    panelButton.textContent = collapsed ? "+" : "-";
+    panelButton.setAttribute("aria-expanded", String(!collapsed));
+    panelButton.setAttribute("aria-label", label);
+    panelButton.setAttribute("title", label);
+    return;
+  }
+
   var button = event.target.closest("[data-template-action]");
   if (!button) return;
   var form = button.closest("form");

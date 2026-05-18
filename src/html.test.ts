@@ -44,4 +44,11 @@ describe("renderAdmin", () => {
       '<details class="fold" open>\n    <summary><span class="fold-title"><span>\u5df2\u4fdd\u5b58\u7684 IP \u5206\u7ec4'
     );
   });
+
+  it("renders collapse controls for each saved template and IP group card", () => {
+    const html = renderAdmin(config, "https://example.com/admin");
+
+    expect(html.match(/<button class="panel-toggle"/g) ?? []).toHaveLength(2);
+    expect(html).toContain('aria-label="\u6536\u8d77"');
+  });
 });
