@@ -4,11 +4,13 @@
 
 ## 工作流程
 
-脚本默认使用本机目录：
+脚本运行时必须显式传入 CFST 工具目录：
 
 ```powershell
-C:\Users\101202108014\Downloads\cfst_windows_amd64
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64"
 ```
+
+`-CfstDir` 应指向包含 `cfst.exe`、`ip.txt` 和 `ipv6.txt` 的目录。
 
 执行时会依次完成：
 
@@ -40,13 +42,13 @@ CFST 默认会带上这些优选参数：
 后台登录后，展开对应 IP 分组卡片，在订阅链接里可以看到分组 ID。订阅链接格式类似：
 
 ```text
-https://ck-tools.03261129.xyz/sub/<groupId>/<subscriptionToken>?format=clash
+https://<your-worker-domain>/sub/<groupId>/<subscriptionToken>?format=clash
 ```
 
 其中 `/sub/` 后面的第一段就是 `groupId`。例如：
 
 ```text
-https://ck-tools.03261129.xyz/sub/cf-preferred/abc123?format=clash
+https://<your-worker-domain>/sub/cf-preferred/abc123?format=clash
 ```
 
 这里的分组 ID 就是：
@@ -60,7 +62,7 @@ cf-preferred
 先配置三个用户级环境变量。`SUBTOOLS_API_TOKEN` 对应 Worker Secret 里的 `API_TOKEN`，不要提交到仓库。
 
 ```powershell
-setx SUBTOOLS_BASE_URL "https://ck-tools.03261129.xyz"
+setx SUBTOOLS_BASE_URL "https://<your-worker-domain>"
 setx SUBTOOLS_GROUP_ID "<后台 IP 分组 id>"
 setx SUBTOOLS_API_TOKEN "<API_TOKEN>"
 ```
@@ -70,25 +72,25 @@ setx SUBTOOLS_API_TOKEN "<API_TOKEN>"
 手动运行一次：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64"
 ```
 
 只测速、不上传：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1" -SkipUpload
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64" -SkipUpload
 ```
 
 强制 IPv4 或 IPv6：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1" -AddressFamily IPv4
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1" -AddressFamily IPv6
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64" -AddressFamily IPv4
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64" -AddressFamily IPv6
 ```
 
 常用参数：
 
-- `-CfstDir`：CFST 工具目录，默认是下载目录。
+- `-CfstDir`：CFST 工具目录，必填，应包含 `cfst.exe`、`ip.txt` 和 `ipv6.txt`。
 - `-AddressFamily Auto|IPv4|IPv6`：自动判断或强制地址族。
 - `-Top 10`：上传前多少个结果。
 - `-Port 443`：CFST 测速端口。
@@ -107,10 +109,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\D
 在 PowerShell 中执行：
 
 ```powershell
-$script = "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1"
+$script = "C:\Path\To\cloudflare-subtools\scripts\update-cfst-top10.ps1"
+$cfstDir = "C:\Tools\cfst_windows_amd64"
 $action = New-ScheduledTaskAction `
   -Execute "powershell.exe" `
-  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`""
+  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -CfstDir `"$cfstDir`""
 $trigger = New-ScheduledTaskTrigger -Daily -At 04:10
 $settings = New-ScheduledTaskSettingsSet `
   -StartWhenAvailable `
@@ -143,10 +146,11 @@ Unregister-ScheduledTask -TaskName "Cloudflare CFST TOP10 Upload" -Confirm:$fals
 如果希望开机后自动运行，建议给系统和网络留一点初始化时间。最稳妥的方式是创建“登录后运行”任务：
 
 ```powershell
-$script = "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1"
+$script = "C:\Path\To\cloudflare-subtools\scripts\update-cfst-top10.ps1"
+$cfstDir = "C:\Tools\cfst_windows_amd64"
 $action = New-ScheduledTaskAction `
   -Execute "powershell.exe" `
-  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`""
+  -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -CfstDir `"$cfstDir`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet `
   -StartWhenAvailable `
@@ -179,14 +183,14 @@ CFST 官方说明里也提到开机后第一次测速延迟可能偏高，因此
 4. “触发器”页新增“每天 04:10”或“登录时”。开机任务建议增加几分钟延迟。
 5. “操作”页新增操作：
    - 程序：`powershell.exe`
-   - 参数：`-NoProfile -ExecutionPolicy Bypass -File "C:\Users\101202108014\Desktop\HengAn\cloudflare\subtools\scripts\update-cfst-top10.ps1"`
+   - 参数：`-NoProfile -ExecutionPolicy Bypass -File "C:\Path\To\cloudflare-subtools\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64"`
 6. 保存后右键任务，选择“运行”测试。
 
 ## 排错
 
 - 如果任务执行后没有上传，先手动运行脚本，确认环境变量和 API Token 正确。
-- 如果健康检查能访问但上传失败，先用 `curl.exe` 测试上传接口连通性：`curl.exe -X PUT -H "Content-Type: text/plain" --data-binary "1.1.1.1" "https://ck-tools.03261129.xyz/api/groups/<groupId>/ips"`。没有 Token 时应该返回 `{"error":"Unauthorized"}`，这说明接口可达。
+- 如果健康检查能访问但上传失败，先用 `curl.exe` 测试上传接口连通性：`curl.exe -X PUT -H "Content-Type: text/plain" --data-binary "1.1.1.1" "https://<your-worker-domain>/api/groups/<groupId>/ips"`。没有 Token 时应该返回 `{"error":"Unauthorized"}`，这说明接口可达。
 - 如果自动选择 IPv4，但你确认本机有 IPv6，可以运行 `ping -6 2606:4700:4700::1111` 检查公网 IPv6。
 - 如果代理软件正在运行，CFST 延迟可能会异常偏低。测速前建议关闭代理或把 CFST 排除。
-- `result.csv` 和 `top10.txt` 默认写在 CFST 下载目录中，可以用来确认实际上传的 IP。
+- `result.csv` 和 `top10.txt` 默认写在 `-CfstDir` 目录中，可以用来确认实际上传的 IP。
 - 上传成功后，后台对应 IP 分组的更新时间和订阅内容会变化。

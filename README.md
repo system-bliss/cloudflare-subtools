@@ -43,7 +43,7 @@ npx wrangler secret put API_TOKEN
 npx wrangler secret put SESSION_SECRET
 ```
 
-当前线上自定义域名为 `https://ck-tools.03261129.xyz`。这些值应保存在 Cloudflare Worker Secret 或本地 `.dev.vars` 中，不要提交到仓库。
+线上访问域名请使用你自己的 Worker 域名或自定义域名。密码、Token 和域名等部署配置应保存在 Cloudflare Worker Secret 或本地 `.dev.vars` 中，不要提交到仓库。
 
 修改 Wrangler 绑定或 Secret 声明后，重新生成类型：
 
@@ -83,7 +83,7 @@ $body = @{
 
 Invoke-RestMethod `
   -Method Put `
-  -Uri "https://ck-tools.03261129.xyz/api/groups/<groupId>/ips" `
+  -Uri "https://<your-worker-domain>/api/groups/<groupId>/ips" `
   -Headers @{ Authorization = "Bearer <API_TOKEN>" } `
   -ContentType "application/json" `
   -Body $body
@@ -94,7 +94,7 @@ Invoke-RestMethod `
 ```powershell
 Invoke-RestMethod `
   -Method Put `
-  -Uri "https://ck-tools.03261129.xyz/api/groups/<groupId>/ips" `
+  -Uri "https://<your-worker-domain>/api/groups/<groupId>/ips" `
   -Headers @{
     Authorization = "Bearer <API_TOKEN>"
     "Content-Type" = "text/plain"
@@ -115,20 +115,20 @@ Invoke-RestMethod `
 
 ## Windows CFST 自动优选上传
 
-项目提供 `scripts/update-cfst-top10.ps1`，默认调用：
+项目提供 `scripts/update-cfst-top10.ps1`，配合 [CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest) 生成优选 IP。脚本要求运行时显式传入 CFST 工具目录：
 
 ```powershell
-C:\Users\101202108014\Downloads\cfst_windows_amd64\cfst.exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64"
 ```
 
-脚本会自动判断本机 IPv6 公网连通性；默认 3 次 IPv6 探测至少成功 2 次才使用 `ipv6.txt`，否则使用 `ip.txt`，默认带 `-n 100 -httping -tl 150` 优选参数，取 TOP10 并通过 `PUT /api/groups/:groupId/ips` 上传到项目。分组 ID 查询、手动运行、环境变量配置、定时任务和开机任务配置见 [docs/cfst-windows-automation.md](docs/cfst-windows-automation.md)。
+`-CfstDir` 应指向包含 `cfst.exe`、`ip.txt` 和 `ipv6.txt` 的目录。脚本会自动判断本机 IPv6 公网连通性；默认 3 次 IPv6 探测至少成功 2 次才使用 `ipv6.txt`，否则使用 `ip.txt`，默认带 `-n 100 -httping -tl 150` 优选参数，取 TOP10 并通过 `PUT /api/groups/:groupId/ips` 上传到项目。分组 ID 查询、手动运行、环境变量配置、定时任务和开机任务配置见 [docs/cfst-windows-automation.md](docs/cfst-windows-automation.md)。
 
 ## 订阅说明
 
 在后台创建 IP 分组后，每个分组会显示两条订阅链接：
 
-- Clash Verge/Mihomo：`https://ck-tools.03261129.xyz/sub/:groupId/:token?format=clash`
-- v2rayN：`https://ck-tools.03261129.xyz/sub/:groupId/:token?format=v2rayn`
+- Clash Verge/Mihomo：`https://<your-worker-domain>/sub/:groupId/:token?format=clash`
+- v2rayN：`https://<your-worker-domain>/sub/:groupId/:token?format=v2rayn`
 
 Clash Verge/Mihomo 订阅会生成完整配置骨架：DNS、HTTP/SOCKS 端口、外部控制器、节点列表、`🚀 节点选择`、按节点模板拆分的 `♻️ 自动选择 <模板名称>`、`🔯 故障转移`、`🔮 负载均衡`、`🎯 全球直连`、`🛑 全球拦截`、`🐟 漏网之鱼`、`☁️ CloudFlareCDN` 分组，以及广告拦截、常用代理、国内直连、Cloudflare CDN、`GEOIP,CN` 和 `MATCH` 兜底规则。TLS 节点默认保留证书校验，并输出 `client-fingerprint: chrome`、WebSocket Host/Path 和 ECH 选项。
 

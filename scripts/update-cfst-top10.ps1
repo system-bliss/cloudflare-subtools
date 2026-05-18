@@ -1,5 +1,7 @@
 param(
-  [string]$CfstDir = "C:\Users\101202108014\Downloads\cfst_windows_amd64",
+  [Parameter(Mandatory = $true)]
+  [ValidateNotNullOrEmpty()]
+  [string]$CfstDir,
   [string]$CfstPath = "",
   [ValidateSet("Auto", "IPv4", "IPv6")]
   [string]$AddressFamily = "Auto",
