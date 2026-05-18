@@ -270,23 +270,39 @@ function page(title: string, body: string): string {
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      min-height: 48px;
-      padding: 12px 14px;
+      min-height: 54px;
+      padding: 13px 14px;
       cursor: pointer;
       font-weight: 850;
       list-style: none;
       background: #fff;
+      transition: background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .fold > summary:hover { background: #f7faff; }
+    .fold > summary:focus-visible {
+      outline: 3px solid rgba(23, 105, 224, 0.22);
+      outline-offset: -3px;
     }
     .fold > summary::-webkit-details-marker { display: none; }
+    .fold-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+      flex-wrap: wrap;
+    }
     .fold > summary::after {
       content: "+";
       display: grid;
       place-items: center;
-      width: 26px;
-      height: 26px;
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
       border: 1px solid var(--line);
-      border-radius: 999px;
-      color: var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: #124f9f;
       font-weight: 900;
     }
     .fold[open] > summary {
@@ -517,7 +533,7 @@ document.addEventListener("click", function (event) {
 function fold(title: string, count: number | undefined, body: string, open = false): string {
   const countBadge = count === undefined ? "" : `<span class="pill">${count} ${T.itemUnit}</span>`;
   return `<details class="fold"${open ? " open" : ""}>
-    <summary><span>${title}</span>${countBadge}</summary>
+    <summary><span class="fold-title"><span>${title}</span>${countBadge}</span></summary>
     <div class="fold-body">${body}</div>
   </details>`;
 }
@@ -560,7 +576,7 @@ export function renderAdmin(config: AppConfig, requestUrl: string, error?: strin
         </div>
         <div class="cards">
           ${fold(T.newTemplate, undefined, templateForm(undefined), true)}
-          ${fold(T.savedTemplates, config.templates.length, config.templates.length === 0 ? `<span class="muted">${T.noTemplates}</span>` : config.templates.map((template) => templateForm(template)).join(""))}
+          ${fold(T.savedTemplates, config.templates.length, config.templates.length === 0 ? `<span class="muted">${T.noTemplates}</span>` : config.templates.map((template) => templateForm(template)).join(""), true)}
         </div>
       </section>
       <section class="section">
@@ -572,7 +588,7 @@ export function renderAdmin(config: AppConfig, requestUrl: string, error?: strin
         </div>
         <div class="cards">
           ${fold(T.newGroup, undefined, groupForm(undefined, config.templates, origin), true)}
-          ${fold(T.savedGroups, config.groups.length, config.groups.length === 0 ? `<span class="muted">${T.noGroups}</span>` : config.groups.map((group) => groupForm(group, config.templates, origin)).join(""))}
+          ${fold(T.savedGroups, config.groups.length, config.groups.length === 0 ? `<span class="muted">${T.noGroups}</span>` : config.groups.map((group) => groupForm(group, config.templates, origin)).join(""), true)}
         </div>
       </section>
       <section class="section">
