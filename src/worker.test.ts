@@ -108,4 +108,37 @@ describe("worker routes", () => {
       count: 2
     });
   });
+
+  it("returns the full app config through the bearer-token API", async () => {
+    const env = makeEnv(config);
+    const response = await worker.fetch(
+      new Request("https://example.com/api/config", {
+        headers: {
+          authorization: "Bearer api-token"
+        }
+      }),
+      env
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual(config);
+  });
+
+  it("protects the config API with the bearer token", async () => {
+    const env = makeEnv(config);
+    const missing = await worker.fetch(new Request("https://example.com/api/config"), env);
+    const wrong = await worker.fetch(
+      new Request("https://example.com/api/config", {
+        headers: {
+          authorization: "Bearer wrong-token"
+        }
+      }),
+      env
+    );
+
+    expect(missing.status).toBe(401);
+    await expect(missing.json()).resolves.toEqual({ error: "Unauthorized" });
+    expect(wrong.status).toBe(401);
+    await expect(wrong.json()).resolves.toEqual({ error: "Unauthorized" });
+  });
 });

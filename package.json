@@ -3,16 +3,47 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "dist/desktop-main/main/main.js",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "check": "tsc --noEmit",
+    "deploy": "wrangler deploy --keep-vars",
+    "check": "tsc --noEmit && tsc -p desktop/tsconfig.main.json --noEmit && tsc -p desktop/tsconfig.renderer.json --noEmit",
+    "desktop:build": "vite build --config desktop/vite.config.ts && tsc -p desktop/tsconfig.main.json",
+    "desktop:start": "npm run desktop:build && electron .",
+    "desktop:pack": "npm run desktop:build && electron-builder --dir",
+    "desktop:dist": "npm run desktop:build && electron-builder",
     "typegen": "wrangler types",
     "test": "vitest run"
   },
+  "build": {
+    "appId": "com.cloudflare-subtools.cfst-gui",
+    "productName": "CFST GUI",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/desktop-main/**/*",
+      "dist/desktop-renderer/**/*",
+      "package.json"
+    ],
+    "asar": true
+  },
   "devDependencies": {
+    "@types/node": "^25.9.1",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "electron": "^42.2.0",
+    "electron-builder": "^26.8.1",
     "typescript": "^6.0.3",
+    "vite": "^8.0.14",
     "vitest": "^4.1.5",
     "wrangler": "^4.88.0"
+  },
+  "dependencies": {
+    "csv-parse": "^6.2.1",
+    "lucide-react": "^1.16.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
   }
 }

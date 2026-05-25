@@ -17,9 +17,6 @@
       "id": "beb736edb3b94c3cb57e66fc729da806"
     }
   ],
-  "secrets": {
-    "required": ["ADMIN_PASSWORD", "API_TOKEN", "SESSION_SECRET"]
-  },
   "observability": {
     "enabled": true
   }

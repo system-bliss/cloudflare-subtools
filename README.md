@@ -35,17 +35,18 @@ Copy-Item .dev.vars.example .dev.vars
 
 然后把 `.dev.vars` 里的值改成强密码或随机密钥。
 
-线上部署前，需要设置三个 Worker Secret：
+线上部署前，需要在 Cloudflare 控制台设置三个 Worker 文本变量：
 
-```powershell
-npx wrangler secret put ADMIN_PASSWORD
-npx wrangler secret put API_TOKEN
-npx wrangler secret put SESSION_SECRET
+```text
+Cloudflare Dashboard -> Workers -> cloudflare-subtools -> Settings -> Variables:
+ADMIN_PASSWORD = <your-admin-password>
+API_TOKEN = <your-api-token>
+SESSION_SECRET = <your-long-random-session-secret>
 ```
 
-线上访问域名请使用你自己的 Worker 域名或自定义域名。密码、Token 和域名等部署配置应保存在 Cloudflare Worker Secret 或本地 `.dev.vars` 中，不要提交到仓库。
+线上访问域名请使用你自己的 Worker 域名或自定义域名。密码、Token 和域名等部署配置应保存在 Cloudflare Worker 文本变量或本地 `.dev.vars` 中，不要提交到仓库。`npm run deploy` 会使用 `--keep-vars` 保留控制台变量。
 
-修改 Wrangler 绑定或 Secret 声明后，重新生成类型：
+修改 Wrangler 绑定或文本变量类型声明后，重新生成类型：
 
 ```powershell
 npm run typegen
@@ -55,7 +56,10 @@ npm run typegen
 
 - `npm run dev`：启动本地 Worker。
 - `npm run test`：运行 Vitest 测试。
-- `npm run check`：运行 TypeScript 类型检查。
+- `npm run check`：运行 Worker 与桌面端 TypeScript 类型检查。
+- `npm run desktop:build`：构建 Electron 桌面 GUI。
+- `npm run desktop:start`：构建并启动 Electron 桌面 GUI。
+- `npm run desktop:pack`：构建桌面 GUI 并生成未安装打包目录。
 - `npm run typegen`：生成 Worker 绑定类型。
 - `npm run deploy`：部署到 Cloudflare Workers。
 
@@ -65,9 +69,20 @@ npm run typegen
 - `GET /health`：健康检查。
 - `GET /login`、`POST /login`：管理员登录。
 - `GET /admin`：节点模板和 IP 分组管理后台。
+- `GET /api/config`：通过 Bearer Token 返回完整配置，供 CFST GUI 拉取分组和模板。
 - `GET /sub/:groupId/:token?format=clash`：返回 Clash Verge/Mihomo YAML 订阅。
 - `GET /sub/:groupId/:token?format=v2rayn`：返回 v2rayN Base64 订阅。
 - `PUT /api/groups/:groupId/ips`：通过 API 更新 IP 分组。
+
+## CFST 跨平台桌面 GUI
+
+项目提供 Electron + React 桌面 GUI，用于拉取服务端配置、选择已有 IP 分组、启动本机 CFST、预览 TOP 结果并上传到 `PUT /api/groups/:groupId/ips`。
+
+```powershell
+npm run desktop:start
+```
+
+GUI 不内置 CFST 二进制。请在 GUI 中选择本机 CFST 工具目录，目录内应包含当前平台可执行文件以及 `ip.txt`、`ipv6.txt`；输出默认写到工具目录下的 `output/result.csv`。本机 CFST 工具目录和生成结果不建议提交到仓库。API Token 会使用主密码加密后保存到 Electron 用户数据目录。详细说明见 [docs/cfst-gui.md](docs/cfst-gui.md)。
 
 ## API 更新示例
 

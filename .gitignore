@@ -7,3 +7,4 @@ dist/
 coverage/
 *.log
 scripts/*.local.ps1
+tools/

@@ -59,7 +59,7 @@ cf-preferred
 
 ## 首次配置
 
-先配置三个用户级环境变量。`SUBTOOLS_API_TOKEN` 对应 Worker Secret 里的 `API_TOKEN`，不要提交到仓库。
+先配置三个用户级环境变量。`SUBTOOLS_API_TOKEN` 对应 Cloudflare Worker 文本变量里的 `API_TOKEN`，不要提交到仓库。
 
 ```powershell
 setx SUBTOOLS_BASE_URL "https://<your-worker-domain>"
