@@ -386,6 +386,14 @@ async function handleApiUpdateIps(request: Request, url: URL, env: Env): Promise
   }
 }
 
+async function handleApiConfig(request: Request, env: Env): Promise<Response> {
+  if (!(await verifyBearerToken(request, env))) {
+    return json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  return json(await loadConfig(env.SUBTOOLS_KV));
+}
+
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
@@ -440,6 +448,10 @@ export default {
 
     if (request.method === "GET" && url.pathname.startsWith("/sub/")) {
       return handleSubscription(url, env);
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/config") {
+      return handleApiConfig(request, env);
     }
 
     if (request.method === "PUT" && url.pathname.startsWith("/api/groups/") && url.pathname.endsWith("/ips")) {

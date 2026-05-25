@@ -9,7 +9,7 @@
 - 支持 IPv4、`IPv4:端口`、IPv6、`[IPv6]:端口` 格式的 IP 分组。
 - 每个 IP 分组都会生成随机订阅 Token，订阅链接无需登录即可由客户端拉取。
 - 支持 Clash Verge/Mihomo YAML 订阅和 v2rayN Base64 订阅。
-- 支持通过 Bearer Token API 自动更新 IP 分组内容，方便配合 CF 优选工具和系统定时任务使用。
+- 支持通过 Bearer Token API 读取完整配置、自动更新 IP 分组内容，方便对接独立客户端或自动化工具。
 
 ## 环境准备
 
@@ -65,11 +65,23 @@ npm run typegen
 - `GET /health`：健康检查。
 - `GET /login`、`POST /login`：管理员登录。
 - `GET /admin`：节点模板和 IP 分组管理后台。
+- `GET /api/config`：通过 Bearer Token 返回完整配置。
 - `GET /sub/:groupId/:token?format=clash`：返回 Clash Verge/Mihomo YAML 订阅。
 - `GET /sub/:groupId/:token?format=v2rayn`：返回 v2rayN Base64 订阅。
 - `PUT /api/groups/:groupId/ips`：通过 API 更新 IP 分组。
 
-## API 更新示例
+## API 示例
+
+读取完整配置：
+
+```powershell
+Invoke-RestMethod `
+  -Method Get `
+  -Uri "https://<your-worker-domain>/api/config" `
+  -Headers @{ Authorization = "Bearer <API_TOKEN>" }
+```
+
+更新 IP 分组：
 
 ```powershell
 $body = @{
@@ -112,16 +124,6 @@ Invoke-RestMethod `
   "updatedAt": "2026-05-06T03:00:00.000Z"
 }
 ```
-
-## Windows CFST 自动优选上传
-
-项目提供 `scripts/update-cfst-top10.ps1`，配合 [CloudflareSpeedTest](https://github.com/XIU2/CloudflareSpeedTest) 生成优选 IP。脚本要求运行时显式传入 CFST 工具目录：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\update-cfst-top10.ps1" -CfstDir "C:\Tools\cfst_windows_amd64"
-```
-
-`-CfstDir` 应指向包含 `cfst.exe`、`ip.txt` 和 `ipv6.txt` 的目录。脚本会自动判断本机 IPv6 公网连通性；默认 3 次 IPv6 探测至少成功 2 次才使用 `ipv6.txt`，否则使用 `ip.txt`，默认带 `-n 100 -httping -tl 150` 优选参数，取 TOP10 并通过 `PUT /api/groups/:groupId/ips` 上传到项目。分组 ID 查询、手动运行、环境变量配置、定时任务和开机任务配置见 [docs/cfst-windows-automation.md](docs/cfst-windows-automation.md)。
 
 ## 订阅说明
 
